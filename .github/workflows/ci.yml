@@ -5,11 +5,21 @@ on:
     branches: [main]
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_SELF_HOSTED_RUNNERS == 'true' && fromJSON(vars.SELF_HOSTED_RUNS_ON || '{"group":"vantage-eng","labels":["X64"]}') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      # Self-hosted runners are long-lived hosts whose images may not ship
+      # ShellCheck, so install a pinned copy when it is missing.
+      - name: Ensure ShellCheck
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            version=v0.10.0
+            curl -fsSL "https://github.com/koalaman/shellcheck/releases/download/${version}/shellcheck-${version}.linux.x86_64.tar.xz" \
+              | tar -xJ -C "$RUNNER_TEMP"
+            echo "$RUNNER_TEMP/shellcheck-${version}" >> "$GITHUB_PATH"
+          fi
       - run: shellcheck scripts/*.sh tests/*.sh
